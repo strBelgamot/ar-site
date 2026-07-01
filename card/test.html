@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Camera Test</title>
+</head>
+<body style="margin:0;background:#000;">
+  <div id="log" style="color:#0f0;font-size:12px;padding:10px;font-family:monospace;"></div>
+  <video id="cam" autoplay playsinline style="width:100%;"></video>
+  <script>
+    const log = document.getElementById('log');
+    function l(s){ log.innerHTML += s + '<br>'; }
+    l('start...');
+    navigator.mediaDevices.getUserMedia({video: {facingMode:'environment'}})
+      .then(stream => {
+        l('camera OK!');
+        document.getElementById('cam').srcObject = stream;
+      })
+      .catch(e => {
+        l('camera error: ' + e.name + ' ' + e.message);
+      });
+  </script>
+</body>
+</html>

@@ -4,15 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>AR Business Card - Belgamot</title>
-  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.1.5/dist/mindar-image-aframe.prod.js"></script>
   <style>
     * { margin: 0; padding: 0; }
-    html, body {
-      width: 100%; height: 100%;
-      overflow: hidden;
-      position: fixed;
-    }
+    html, body { width: 100%; height: 100%; overflow: hidden; position: fixed; background: #000; }
+    #container { width: 100vw; height: 100vh; position: relative; overflow: hidden; }
     .overlay {
       position: fixed; top: 0; left: 0; right: 0;
       background: rgba(0,0,0,0.7); color: white;
@@ -20,179 +15,206 @@
       z-index: 999; font-family: sans-serif;
       pointer-events: none;
     }
-    .overlay small { opacity: 0.7; }
+    #ar-ui {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      z-index: 100; pointer-events: none; display: none;
+    }
+    .ar-btn {
+      position: absolute; padding: 14px 28px; border-radius: 10px;
+      color: white; font-size: 15px; font-family: sans-serif; font-weight: bold;
+      text-decoration: none; text-align: center;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+      pointer-events: auto;
+      animation: floatIn 0.7s ease-out;
+    }
+    .ar-welcome {
+      position: absolute; color: #e94560; font-size: 22px; font-weight: bold;
+      font-family: sans-serif;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.6), 0 0 20px rgba(233,69,96,0.3);
+      animation: floatIn 0.9s ease-out;
+    }
+    @keyframes floatIn {
+      0% { opacity: 0; transform: translateY(20px) scale(0.8); }
+      60% { transform: translateY(-5px) scale(1.02); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    #petals-canvas {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      z-index: 98; pointer-events: none; display: none;
+    }
   </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+      "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+    }
+  }
+  </script>
 </head>
 <body>
-  <div class="overlay" id="guide">
-    📷 名刺の表面にカメラをかざしてね
+  <div class="overlay" id="guide">📷 名刺の表面にカメラをかざしてね</div>
+  <div id="container"></div>
+
+  <canvas id="petals-canvas"></canvas>
+
+  <div id="ar-ui">
+    <div id="welcome" class="ar-welcome" style="left:50%; top:18%; transform:translateX(-50%);">🌸 Welcome! 🌸</div>
+    <a id="btn-fanbox" class="ar-btn" style="background:linear-gradient(135deg,#0096fa,#0077cc); left:12%; top:32%;" href="https://belgamot.fanbox.cc/" target="_blank">📦 Fanbox</a>
+    <a id="btn-nico" class="ar-btn" style="background:linear-gradient(135deg,#333,#111); right:12%; top:32%;" href="https://www.nicovideo.jp/user/3741734" target="_blank">🎬 niconico</a>
   </div>
 
-  <a-scene
-    mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiLoading: yes; uiScanning: yes;"
-    vr-mode-ui="enabled: false"
-    device-orientation-permission-ui="enabled: false"
-    renderer="colorManagement: true; physicallyCorrectLights: true;"
-    embedded>
+  <script type="module">
+    import * as THREE from 'three';
+    import { MindARThree } from 'mindar-image-three';
 
-    <a-assets>
-      <a-asset-item id="card-target" src="./targets.mind"></a-asset-item>
-    </a-assets>
+    const guide = document.getElementById('guide');
+    const arUI = document.getElementById('ar-ui');
+    const petalsCanvas = document.getElementById('petals-canvas');
 
-    <a-camera position="0 0 0" look-controls="enabled: false">
-      <a-entity cursor="rayOrigin: mouse; fuse: false;"
-                raycaster="objects: .clickable;">
-      </a-entity>
-    </a-camera>
+    // --- 花びらパーティクル ---
+    const pCtx = petalsCanvas.getContext('2d');
+    let petals = [];
+    let petalAnimId = null;
 
-    <!-- ターゲット0: 名刺表面を認識 -->
-    <a-entity mindar-image-target="targetIndex: 0">
-
-      <!-- Fanbox ボタン -->
-      <a-entity position="-0.3 0.65 0"
-        animation="property: position; from: -0.3 0.55 0; to: -0.3 0.65 0; dur: 600; easing: easeOutBack;">
-        <a-plane
-          position="0 0 0"
-          width="0.5" height="0.18"
-          color="#0096fa"
-          opacity="0.95"
-          class="clickable"
-          id="fanbox-button">
-        </a-plane>
-        <a-text
-          value="Fanbox"
-          position="0 0 0.01"
-          align="center"
-          color="white"
-          width="1.2">
-        </a-text>
-      </a-entity>
-
-      <!-- niconico ボタン -->
-      <a-entity position="0.3 0.65 0"
-        animation="property: position; from: 0.3 0.55 0; to: 0.3 0.65 0; dur: 600; delay: 100; easing: easeOutBack;">
-        <a-plane
-          position="0 0 0"
-          width="0.5" height="0.18"
-          color="#252525"
-          opacity="0.95"
-          class="clickable"
-          id="nico-button">
-        </a-plane>
-        <a-text
-          value="niconico"
-          position="0 0 0.01"
-          align="center"
-          color="#e0e0e0"
-          width="1.2">
-        </a-text>
-      </a-entity>
-
-      <!-- ようこそテキスト -->
-      <a-entity position="0 0.88 0"
-        animation="property: position; from: 0 0.78 0; to: 0 0.88 0; dur: 800; delay: 200; easing: easeOutBack;">
-        <a-text
-          value="Welcome!"
-          position="0 0 0.01"
-          align="center"
-          color="#e94560"
-          width="1.6">
-        </a-text>
-      </a-entity>
-
-      <!-- 装飾: ゆっくり回転するリング -->
-      <a-entity position="0 1.05 0">
-        <a-torus
-          radius="0.05" radius-tubular="0.008"
-          segments-radial="32"
-          color="#533483"
-          opacity="0.6"
-          animation="property: rotation; to: 0 360 0; loop: true; dur: 6000; easing: linear;">
-        </a-torus>
-      </a-entity>
-    </a-entity>
-  </a-scene>
-
-  <script>
-    // スマホタッチでAR要素のタップを検出する
-    const scene = document.querySelector('a-scene');
-    scene.addEventListener('loaded', () => {
-      const canvas = scene.canvas;
-      canvas.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        const touch = e.touches[0];
-        // タッチ位置でレイキャスト
-        const mouse = new THREE.Vector2();
-        mouse.x = (touch.clientX / window.innerWidth) * 2 - 1;
-        mouse.y = -(touch.clientY / window.innerHeight) * 2 + 1;
-
-        const camera = scene.camera;
-        const raycaster = new THREE.Raycaster();
-        raycaster.setFromCamera(mouse, camera);
-
-        const clickables = document.querySelectorAll('.clickable');
-        const objects = [];
-        clickables.forEach(el => {
-          if (el.object3D) objects.push(el.object3D);
-        });
-
-        const meshes = [];
-        objects.forEach(obj => obj.traverse(child => {
-          if (child.isMesh) meshes.push(child);
-        }));
-
-        const intersects = raycaster.intersectObjects(meshes, true);
-        if (intersects.length > 0) {
-          handleHit(intersects[0]);
-        }
-      }, { passive: false });
-
-      // PCマウスクリックも対応
-      canvas.addEventListener('click', (e) => {
-        const mouse = new THREE.Vector2();
-        mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
-        mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
-
-        const camera = scene.camera;
-        const raycaster = new THREE.Raycaster();
-        raycaster.setFromCamera(mouse, camera);
-
-        const clickables = document.querySelectorAll('.clickable');
-        const meshes = [];
-        clickables.forEach(el => {
-          if (el.object3D) el.object3D.traverse(child => {
-            if (child.isMesh) meshes.push(child);
-          });
-        });
-
-        const intersects = raycaster.intersectObjects(meshes, true);
-        if (intersects.length > 0) {
-          handleHit(intersects[0]);
-        }
-      });
-    });
-
-    function handleHit(hit) {
-      let el = hit.object;
-      while (el && el.el && !el.el.id) {
-        el = el.parent;
-      }
-      const id = el && el.el ? el.el.id : '';
-      if (id === 'fanbox-button') {
-        window.open('https://belgamot.fanbox.cc/', '_blank');
-      } else if (id === 'nico-button') {
-        window.open('https://www.nicovideo.jp/user/3741734', '_blank');
-      }
+    function resizePetals() {
+      petalsCanvas.width = window.innerWidth;
+      petalsCanvas.height = window.innerHeight;
     }
 
-    // ターゲット検出時にガイドを隠す
-    const target = document.querySelector('[mindar-image-target]');
-    target.addEventListener('targetFound', () => {
-      document.getElementById('guide').style.display = 'none';
-    });
-    target.addEventListener('targetLost', () => {
-      document.getElementById('guide').style.display = 'block';
-    });
+    function createPetal() {
+      return {
+        x: Math.random() * petalsCanvas.width,
+        y: -10 - Math.random() * 40,
+        size: 6 + Math.random() * 10,
+        speedY: 0.5 + Math.random() * 1.5,
+        speedX: (Math.random() - 0.5) * 1.0,
+        rotation: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.05,
+        opacity: 0.5 + Math.random() * 0.5,
+        hue: 340 + Math.random() * 30,
+      };
+    }
+
+    function drawPetal(p) {
+      pCtx.save();
+      pCtx.translate(p.x, p.y);
+      pCtx.rotate(p.rotation);
+      pCtx.globalAlpha = p.opacity;
+      pCtx.fillStyle = `hsl(${p.hue}, 80%, 75%)`;
+      pCtx.beginPath();
+      pCtx.ellipse(0, 0, p.size * 0.5, p.size, 0, 0, Math.PI * 2);
+      pCtx.fill();
+      pCtx.beginPath();
+      pCtx.ellipse(p.size * 0.3, 0, p.size * 0.4, p.size * 0.7, 0.3, 0, Math.PI * 2);
+      pCtx.fill();
+      pCtx.restore();
+    }
+
+    function animatePetals() {
+      pCtx.clearRect(0, 0, petalsCanvas.width, petalsCanvas.height);
+      if (petals.length < 30 && Math.random() < 0.15) {
+        petals.push(createPetal());
+      }
+      for (let i = petals.length - 1; i >= 0; i--) {
+        const p = petals[i];
+        p.y += p.speedY;
+        p.x += p.speedX + Math.sin(p.y * 0.01) * 0.3;
+        p.rotation += p.rotSpeed;
+        if (p.y > petalsCanvas.height + 20) {
+          petals.splice(i, 1);
+          continue;
+        }
+        drawPetal(p);
+      }
+      petalAnimId = requestAnimationFrame(animatePetals);
+    }
+
+    function startPetals() {
+      resizePetals();
+      petalsCanvas.style.display = 'block';
+      petals = [];
+      for (let i = 0; i < 15; i++) {
+        const p = createPetal();
+        p.y = Math.random() * petalsCanvas.height;
+        petals.push(p);
+      }
+      if (!petalAnimId) animatePetals();
+    }
+
+    function stopPetals() {
+      petalsCanvas.style.display = 'none';
+      if (petalAnimId) { cancelAnimationFrame(petalAnimId); petalAnimId = null; }
+      petals = [];
+    }
+
+    window.addEventListener('resize', resizePetals);
+
+    // --- MindAR ---
+    try {
+      const mindarThree = new MindARThree({
+        container: document.getElementById('container'),
+        imageTargetSrc: './targets.mind',
+      });
+
+      const { renderer, scene, camera } = mindarThree;
+      const anchor = mindarThree.addAnchor(0);
+
+      // 3D 装飾：回転するトーラス
+      const torusGeo = new THREE.TorusGeometry(0.06, 0.012, 16, 48);
+      const torusMat = new THREE.MeshBasicMaterial({ color: '#ff69b4', transparent: true, opacity: 0.6 });
+      const torus = new THREE.Mesh(torusGeo, torusMat);
+      torus.position.set(0, 0.6, 0.02);
+      anchor.group.add(torus);
+
+      // 小さい浮遊球
+      const spheres = [];
+      for (let i = 0; i < 5; i++) {
+        const sphereGeo = new THREE.SphereGeometry(0.015, 16, 16);
+        const sphereMat = new THREE.MeshBasicMaterial({
+          color: new THREE.Color().setHSL(0.9 + Math.random() * 0.1, 0.7, 0.7),
+          transparent: true, opacity: 0.6
+        });
+        const sphere = new THREE.Mesh(sphereGeo, sphereMat);
+        sphere.position.set(
+          (Math.random() - 0.5) * 0.6,
+          0.3 + Math.random() * 0.4,
+          0.01 + Math.random() * 0.03
+        );
+        sphere.userData.baseY = sphere.position.y;
+        sphere.userData.phase = Math.random() * Math.PI * 2;
+        anchor.group.add(sphere);
+        spheres.push(sphere);
+      }
+
+      anchor.onTargetFound = () => {
+        guide.style.display = 'none';
+        arUI.style.display = 'block';
+        startPetals();
+      };
+      anchor.onTargetLost = () => {
+        guide.style.display = 'block';
+        arUI.style.display = 'none';
+        stopPetals();
+      };
+
+      await mindarThree.start();
+
+      let frame = 0;
+      renderer.setAnimationLoop(() => {
+        frame++;
+        torus.rotation.y += 0.02;
+        torus.rotation.x += 0.005;
+        spheres.forEach(s => {
+          s.position.y = s.userData.baseY + Math.sin(frame * 0.03 + s.userData.phase) * 0.02;
+        });
+        renderer.render(scene, camera);
+      });
+    } catch(e) {
+      guide.textContent = 'エラー: ' + e.message;
+    }
   </script>
 </body>
 </html>
